@@ -131,6 +131,7 @@ async fn read(
             let mut view = json!({"role":role,"revision":db.revision,"desk":variants::desk(id,&db.current.tables,role),"rollback":role=="owner" && db.checkpoint.is_some()});
             if role == "owner" {
                 view["tables"] = json!(db.current.tables);
+                view["tenant"] = json!(ctx.tenant);
             }
             view
         }
@@ -551,8 +552,10 @@ async fn mutate(
                 report["revision"] = json!(store.revision);
                 return Ok(Json(report));
             }
-            if unmarked && data["sourceReviewed"] != true {
-                return Err(invalid("Periksa asal arsip v2 lama tanpa penanda tenant."));
+            if (unmarked || report["legacy"] == true) && data["sourceReviewed"] != true {
+                return Err(invalid(
+                    "Periksa asal cadangan tanpa penanda tenant sebelum mengganti data.",
+                ));
             }
             if data["confirm"] != "REPLACE" {
                 return Err(invalid("Konfirmasi penggantian belum diberikan."));

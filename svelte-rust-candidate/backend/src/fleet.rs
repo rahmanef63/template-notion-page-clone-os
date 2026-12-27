@@ -10,6 +10,7 @@ use std::{
 };
 
 pub const PERSONAL: &str = "personal-brand-os";
+const MAX_SAFE_INTEGER: u64 = (1_u64 << 53) - 1;
 pub type Tables = BTreeMap<String, Vec<Value>>;
 pub type Check = Result<(), &'static str>;
 #[derive(Deserialize)]
@@ -107,6 +108,13 @@ fn validate_threads(rows: &[Value]) -> Check {
     Ok(())
 }
 
+// Match offline_order's IDR limit so browser backup round trips stay exact.
+fn positive_amount(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .filter(|n| (1..=MAX_SAFE_INTEGER).contains(n))
+}
+
 fn validate_payments(t: &Tables) -> Check {
     let Some(payments) = t.get("paymentOrders") else {
         return Ok(());
@@ -124,10 +132,11 @@ fn validate_payments(t: &Tables) -> Check {
         if p.get("snapToken").is_some() || p.get("checkoutUrl").is_some() {
             return Err("Jangan impor token atau tautan pembayaran ke lingkungan contoh.");
         }
-        if p["amount"].as_f64().is_none_or(|n| n < 0.0) {
-            return Err("Nominal pembayaran tidak valid.");
+        let amount = positive_amount(&p["amount"]).ok_or("Nominal pembayaran tidak valid.")?;
+        if p["currency"] != "IDR" {
+            return Err("Mata uang pembayaran tidak valid.");
         }
-        orders.insert(p["orderId"].as_str().unwrap(), p);
+        orders.insert(p["orderId"].as_str().unwrap(), amount);
     }
     let mut matched = HashSet::new();
     for kind in ["pbOrders", "kreatorOrders", "wirausahaOrders"] {
@@ -146,20 +155,18 @@ fn validate_payments(t: &Tables) -> Check {
                         .as_u64()
                         .filter(|n| (1..=99).contains(n))
                         .ok_or("Jumlah pesanan tidak valid.")?;
-                    let price = line["price"]
-                        .as_u64()
-                        .filter(|n| *n > 0)
-                        .ok_or("Harga tidak valid.")?;
+                    let price = positive_amount(&line["price"]).ok_or("Harga tidak valid.")?;
                     total = qty
                         .checked_mul(price)
                         .and_then(|n| total.checked_add(n))
+                        .filter(|n| *n <= MAX_SAFE_INTEGER)
                         .ok_or("Total pesanan tidak valid.")?;
                 }
                 let oid = order["orderId"].as_str().unwrap();
                 let payment = orders
                     .get(oid)
                     .ok_or("Referensi pembayaran tidak ditemukan.")?;
-                if payment["currency"] != "IDR" || payment["amount"].as_u64() != Some(total) {
+                if *payment != total {
                     return Err("Nilai pesanan dan pembayaran berbeda.");
                 }
                 matched.insert(oid);
@@ -323,7 +330,7 @@ impl Archive {
         {
             return Err("Template, versi, atau commit sumber tidak cocok.");
         }
-        if self.exported_at > 9_007_199_254_740_991
+        if self.exported_at > MAX_SAFE_INTEGER
             || serde_json::to_vec(self)
                 .map_err(|_| "JSON tidak valid.")?
                 .len()

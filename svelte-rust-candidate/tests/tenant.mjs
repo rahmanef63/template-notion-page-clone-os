@@ -119,6 +119,11 @@ try{
      const btn=panel.getByRole('button',{name:'Ganti isi lokal'});await expect(btn).toBeDisabled();
      await box.check();await expect(btn).toBeEnabled();
      await load(unmarked);await expect(box).not.toBeChecked();await expect(confirm).toHaveValue('');
+     await load(await (await a.query(prefix+'backup')).json());
+     await expect(panel.getByText(/Cadangan v1 tidak memuat/)).toBeVisible();
+     await confirm.fill('REPLACE');await expect(btn).toBeDisabled();
+     await box.check();await expect(btn).toBeEnabled();
+     await load(altered);await expect(box).toHaveCount(0);await expect(confirm).toHaveValue('');
      assert(orig.equals(await archive(a)));
    }
    console.log('PASS',slug,check.status(),write.status(),unchanged);

@@ -1,7 +1,7 @@
 # Notion Page Clone OS (`notion-page-clone-os`) — SvelteKit + Bun + Rust Release-Prep Package
 
 - **Source Repo (legacy Next.js + Convex, kept intact):** `https://github.com/rahmanef63/template-notion-page-clone-os` @ `30dcf8eac2731aa91d2d0a5b5c919e5b7f374d1d`
-- **Proposed Isolated Target Branch (requires owner approval before push):** `feat/svelte-rust-candidate-20261227`
+- **Branch lokal** `staging`. Push ditahan sampai bukti isolasi preview dan kredensial tersedia.
 - **Canonical Starter Lineage:** `rahmanef63/template-svelte-rust-starter` @ `8ca1be2550b7b9fbfb7f972d8bcaa5c8794cd70d`
 - **Schema Coverage:** `2` v1 tables + `1` uncovered tables = **`3` total v2 domain tables**
 - **System Runtime Dependency:** `libwebp7` (`libwebp.so.7`) required for Rust backend `brand-pilot`

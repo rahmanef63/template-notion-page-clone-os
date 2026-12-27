@@ -23,7 +23,7 @@
     "test:storage-source": "node tests/storage-source.mjs",
     "test:storage": "node tests/storage.mjs",
     "test:tenant": "node tests/tenant.mjs",
-    "test:extensions": "node tests/notion-view.mjs && node tests/riset-import.mjs && node tests/wirausaha-supplier.mjs"
+    "test:extensions": "node tests/notion-view.mjs && node tests/recovery-ui.mjs && node tests/riset-import.mjs && node tests/wirausaha-supplier.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "6.0.7",

@@ -677,7 +677,7 @@ try {
     '/api/import',
     422,
     'v1 berisi jalur tanpa berkas tujuan',
-    replace(legacy),
+    { ...replace(legacy), sourceReviewed: true },
   );
   assert.ok(initial.equals(await archive(receiver, dest)));
   await receiver
@@ -724,6 +724,7 @@ try {
     );
   }
   await btn(receiver, 'Pulihkan sebelum impor').click();
+  await btn(receiver, 'Ya, pulihkan').click();
   await expect(btn(receiver, 'Pulihkan sebelum impor')).toHaveCount(0);
   const rolled = await archive(receiver, dest);
   assert(rolled.equals(initial));

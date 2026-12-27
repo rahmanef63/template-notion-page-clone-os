@@ -22,6 +22,10 @@ async function freePort() {
 }
 
 function findRustBin() {
+  if (process.env.CARGO_TARGET_DIR) {
+    const file = resolve(process.env.CARGO_TARGET_DIR, 'debug', 'brand-pilot');
+    if (existsSync(file)) return file;
+  }
   for (const rel of ['bin/brand-pilot', 'backend/target/release/brand-pilot', 'backend/target/debug/brand-pilot']) {
     const full = join(ROOT, rel);
     if (existsSync(full)) return full;
@@ -49,6 +53,12 @@ describe(`Release Readiness (${TARGET_SLUG}) — Package, Container, CI & Securi
     const scope = scopes[TARGET_SLUG];
     const prof = provenance.profiles[TARGET_SLUG];
     expect(manifest.slug).toBe(TARGET_SLUG);
+    expect(templateMeta.repo).toBe('rahmanef63/' + scope.repo);
+    expect(templateMeta.branch).toBe('staging');
+    expect(manifest.proposedTargetBranch).toBe('staging');
+    expect(manifest.starterLineage.commit).toBe('8ca1be2550b7b9fbfb7f972d8bcaa5c8794cd70d');
+    expect(manifest.schemaTables.v1Tables).toEqual(scope.tables);
+    expect(manifest.schemaTables.uncoveredTables).toEqual(scope.uncovered);
     expect(manifest.sourceCommit).toBe(scope.commit);
     expect(manifest.sourceCommit).toBe(templateMeta.baseMainSha);
     expect(manifest.sourceRepo).toBe(`https://github.com/rahmanef63/${prof.repo}`);
@@ -83,6 +93,10 @@ describe(`Release Readiness (${TARGET_SLUG}) — Package, Container, CI & Securi
     expect(dockerfile).toContain('USER node');
     expect(dockerfile).toContain('HEALTHCHECK');
     expect(dockerfile).toContain('start-container.mjs');
+    expect(dockerfile).toContain('src/lib/gallery-presets.json');
+    expect(dockerfile).toContain('/app/TEMPLATE.json /app/NOTICE.md');
+    expect(dockerfile).not.toContain('/app/LICENSE');
+    expect(dockerfile).toContain('CMD node scripts/healthcheck.mjs');
 
     const dockerignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8');
     expect(dockerignore).toContain('.env.*');
@@ -106,6 +120,23 @@ describe(`Release Readiness (${TARGET_SLUG}) — Package, Container, CI & Securi
 
     expect(existsSync(join(ROOT, 'docs/LINEAGE-AND-MAPPING.md'))).toBe(true);
     expect(existsSync(join(ROOT, 'docs/RELEASE-CHECKLIST.md'))).toBe(true);
+  });
+
+  test('container rejects a missing/wrong scope and synthetic deployment contexts before spawning children', () => {
+    for (const [extra, reason] of [
+      [{ PILOT_TEMPLATE: '' }, 'must match this repository'],
+      [{ PILOT_TEMPLATE: FOREIGN_SLUG }, 'must match this repository'],
+      [{ VERCEL: '1' }, 'deployment context'],
+      [{ CONVEX_DEPLOY_KEY: 'synthetic-rejection-only' }, 'deployment context'],
+    ]) {
+      const result = spawnSync(process.execPath, [join(ROOT, 'scripts/start-container.mjs')], {
+        cwd: ROOT, timeout: 10000, encoding: 'utf8',
+        env: { PATH: process.env.PATH, PILOT_TEMPLATE: TARGET_SLUG, ...extra },
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(reason);
+      expect(result.stderr).not.toContain('synthetic-rejection-only');
+    }
   });
 
   test('validateOrigin enforces loopback-only default and fail-closed HTTPS staging opt-in', () => {
@@ -190,6 +221,28 @@ describe(`Release Readiness (${TARGET_SLUG}) — Package, Container, CI & Securi
       }
       expect(ok).toBe(true);
 
+      const probe = spawnSync(process.execPath, [join(ROOT, 'scripts/healthcheck.mjs')], {
+        cwd: ROOT, timeout: 10000, env: { PATH: process.env.PATH, PILOT_TEMPLATE: TARGET_SLUG,
+          PORT: String(webPort), ORIGIN: originUrl },
+      });
+      expect(probe.status).toBe(0);
+      const sitemap = await fetch(originUrl + '/sitemap.xml');
+      expect(sitemap.status).toBe(200);
+      const xml = await sitemap.text();
+      expect(xml).toContain('/os/' + TARGET_SLUG);
+      for (const other of Object.keys(scopes).filter(slug => slug !== TARGET_SLUG)) {
+        expect(xml).not.toContain('/os/' + other);
+      }
+      const home = await fetch(originUrl + '/', { redirect: 'manual' });
+      expect(home.status).toBe(307);
+      expect(home.headers.get('location')).toBe('/os/' + TARGET_SLUG);
+      const page = await fetch(originUrl + '/os/' + TARGET_SLUG);
+      expect(page.status).toBe(200);
+      expect((await page.text()).length).toBeGreaterThan(800);
+      for (const path of ['/os/' + FOREIGN_SLUG, '/api/' + FOREIGN_SLUG + '/public']) {
+        const other = await fetch(originUrl + path);
+        expect(other.status).toBe(404);
+      }
       const ownPub = await fetch(`${originUrl}/api/${TARGET_SLUG}/public`);
       expect(ownPub.status).toBe(200);
       expect(ownPub.headers.get('x-content-type-options')).toBe('nosniff');

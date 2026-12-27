@@ -5,7 +5,9 @@
   "title": "Notion Page Clone OS",
   "baseMainSha": "30dcf8eac2731aa91d2d0a5b5c919e5b7f374d1d",
   "candidateSourceCommit": "8c2741f",
-  "branch": "feat/svelte-rust-candidate-20261227",
+  "branch": "staging",
   "additivePath": "svelte-rust-candidate",
-  "licenseAdded": false
+  "licenseAdded": false,
+  "priorCandidate": "604ea207a08b7917f122ebbd3d424a88186b7315",
+  "repositoryId": 1259239403
 }

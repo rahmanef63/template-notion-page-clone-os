@@ -1,4 +1,17 @@
 <script>
+  import RestoreDialog from './RestoreDialog.svelte';
+  let rollbackDialog = $state(), rollbackTrigger = $state(), backupPicker = $state();
+  async function restorePrevious() {
+    await run(async () => {
+      await change('rollback', { confirm: 'ROLLBACK' }, 'Versi sebelum impor dipulihkan.');
+      post = empty();
+      resetMedia();
+      existing = false;
+    });
+    await tick();
+    if (document.activeElement === document.body)
+      (rollbackTrigger ?? backupPicker)?.focus();
+  }
   import RecoveryReview from './RecoveryReview.svelte';
   let originReviewed = $state(false);
   import { onMount, tick } from 'svelte';
@@ -110,7 +123,12 @@
     });
   });
   async function change(action, fields, success) {
-    await api(action, { ...fields, revision: desk.revision });
+    const body = { ...fields, revision: desk.revision };
+    if (action === 'import' || action === 'rollback') {
+      body.tenant = desk.tenant;
+      body.requestId = crypto.randomUUID();
+    }
+    await api(action, body);
     await refresh();
     await invalidate('pilot:public');
     note = success;
@@ -529,6 +547,7 @@
           </p>
           <label>
             Periksa berkas v1 atau v2, atau paket aset<input
+              bind:this={backupPicker}
               type="file"
               accept=".json,application/json"
               disabled={busy}
@@ -550,7 +569,7 @@
               Ketik REPLACE untuk mengganti<input autocomplete="off" bind:value={confirm} />
             </label>
             <button
-              disabled={busy || confirm !== 'REPLACE' || (fileInfo.review.unmarkedV2 && !originReviewed)}
+              disabled={busy || confirm !== 'REPLACE' || ((fileInfo.legacy || fileInfo.review.unmarkedV2) && !originReviewed)}
               onclick={() =>
                 run(async () => {
                   await change('import', { snapshot, confirm, sourceReviewed: originReviewed }, 'Cadangan dimuat.');
@@ -565,21 +584,21 @@
           {#if desk.rollback}
             <p>Perubahan baru, termasuk kiriman pengunjung, menutup kesempatan pemulihan ini.</p>
             <button
+              type="button"
+              bind:this={rollbackTrigger}
               disabled={busy}
-              onclick={() =>
-                run(async () => {
-                  await change(
-                    'rollback',
-                    { confirm: 'ROLLBACK' },
-                    'Versi sebelum impor dipulihkan.',
-                  );
-                  post = empty();
-                  resetMedia();
-                  existing = false;
-                })}
+              aria-haspopup="dialog"
+              onclick={() => rollbackDialog.show(rollbackTrigger)}
             >
               Pulihkan sebelum impor
             </button>
+            <RestoreDialog
+              bind:this={rollbackDialog}
+              title="Personal Brand"
+              revision={desk.revision}
+              {busy}
+              onrestore={restorePrevious}
+            />
           {/if}
         </section>
       {/if}

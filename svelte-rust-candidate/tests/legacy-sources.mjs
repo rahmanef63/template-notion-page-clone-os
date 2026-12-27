@@ -106,7 +106,7 @@ try {
     assert.equal(check.legacy, true);
     assert.equal(check.tables, scope.tables.length);
     assert.deepEqual(check.manual, scope.uncovered);
-    await api('import', { snapshot: old, revision, confirm: 'REPLACE' });
+    await api('import', { snapshot: old, revision, confirm: 'REPLACE', sourceReviewed: true });
     const merged = await api('archive');
     for (const t of scope.uncovered) assert.deepEqual(merged.tables[t], full.tables[t]);
     for (const t of scope.tables) assert.deepEqual(merged.tables[t], old.tables[t]);

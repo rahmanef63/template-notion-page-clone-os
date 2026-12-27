@@ -172,7 +172,7 @@ async fn pb_historical_v1_missing_pborders_full_16_table_import_reimport_rollbac
     // Import v1 with requestId: idempotent retry returns identical reply, tampered body 409
     let import_v1_body = json!({
         "revision": 2,
-        "confirm": "REPLACE",
+        "sourceReviewed":true,"confirm": "REPLACE",
         "tenant": "studio-pb",
         "requestId": "pb-v1-import-idem-01",
         "snapshot": old_v1
@@ -707,7 +707,7 @@ async fn konsultan_invoice_idempotent_retry_tenant_guard_and_v1_preserve() {
         "konsultan-os",
         Some(&ow),
         "import",
-        Some(json!({"revision":2,"confirm":"REPLACE","snapshot":legacy})),
+        Some(json!({"revision":2,"sourceReviewed":true,"confirm":"REPLACE","snapshot":legacy})),
         200,
     )
     .await;
@@ -1058,7 +1058,7 @@ async fn notion_owner_only_tenant_idempotency_v1_preserves_comments_and_demo_iso
         "notion-page-clone-os",
         Some(&ow),
         "import",
-        Some(json!({"revision":2,"confirm":"REPLACE","snapshot":legacy})),
+        Some(json!({"revision":2,"sourceReviewed":true,"confirm":"REPLACE","snapshot":legacy})),
         200,
     )
     .await;

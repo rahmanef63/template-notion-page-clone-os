@@ -11,7 +11,7 @@ RUN apt-get update \
 COPY backend/Cargo.toml backend/Cargo.lock backend/domain.json ./backend/
 COPY backend/src ./backend/src
 COPY fixtures ./fixtures
-COPY src/lib/scopes.json ./src/lib/scopes.json
+COPY src/lib/scopes.json src/lib/gallery-presets.json ./src/lib/
 RUN cargo build --release --locked --manifest-path backend/Cargo.toml
 
 FROM ${NODE_IMAGE} AS web-build
@@ -21,7 +21,7 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN bun run build:assets && bun run build
-RUN rm -rf node_modules && bun install --production --frozen-lockfile --ignore-scripts
+RUN rm -rf node_modules && bun install --production --frozen-lockfile --ignore-scripts && mkdir -p node_modules
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app
@@ -39,10 +39,10 @@ COPY --from=rust-build --chown=node:node /app/backend/target/release/brand-pilot
 COPY --from=web-build --chown=node:node /app/build ./build
 COPY --from=web-build --chown=node:node /app/node_modules ./node_modules
 COPY --from=web-build --chown=node:node /app/package.json ./package.json
-COPY --from=web-build --chown=node:node /app/LICENSE ./LICENSE
-COPY --from=web-build --chown=node:node /app/scripts/start-container.mjs ./scripts/start-container.mjs
+COPY --from=web-build --chown=node:node /app/TEMPLATE.json /app/NOTICE.md ./
+COPY --from=web-build --chown=node:node /app/scripts/start-container.mjs /app/scripts/healthcheck.mjs ./scripts/
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node scripts/healthcheck.mjs
 CMD ["node", "scripts/start-container.mjs"]

@@ -262,7 +262,7 @@ async fn check_import_restart_and_exact_rollback() {
         &r,
         "os",
         "import",
-        json!({"revision":1,"confirm":"REPLACE","snapshot":incoming}),
+        json!({"revision":1,"sourceReviewed":true,"confirm":"REPLACE","snapshot":incoming}),
         200,
     )
     .await;
@@ -298,7 +298,7 @@ async fn rollback_cannot_erase_later_leads() {
         &r,
         "os",
         "import",
-        json!({"revision":1,"confirm":"REPLACE","snapshot":v}),
+        json!({"revision":1,"sourceReviewed":true,"confirm":"REPLACE","snapshot":v}),
         200,
     )
     .await;
@@ -391,7 +391,7 @@ async fn future_timestamp_is_private_even_with_published_label() {
         &r,
         "os",
         "import",
-        json!({"revision":1,"confirm":"REPLACE","snapshot":v}),
+        json!({"revision":1,"sourceReviewed":true,"confirm":"REPLACE","snapshot":v}),
         200,
     )
     .await;
@@ -452,7 +452,7 @@ async fn entire_fleet_restores_each_table_into_empty_domain_then_rolls_back_exac
         for v in empty["tables"].as_object_mut().unwrap().values_mut() {
             *v = json!([]);
         }
-        let replace = |v: &Value, revision: u64| json!({"revision":revision,"confirm":"REPLACE","snapshot":v});
+        let replace = |v: &Value, revision: u64| json!({"revision":revision,"confirm":"REPLACE","snapshot":v,"sourceReviewed":v["snapshotVersion"]==1});
         post(&r, "os", &endpoint("import"), replace(&empty, 1), 200).await;
         assert_eq!(read(&r, "os", &endpoint("archive")).await, empty);
         let summary = post(&r, "os", &endpoint("check"), replace(&original, 2), 200).await;
@@ -649,7 +649,7 @@ async fn scoped_agency_creation_publication_stale_revision_and_state_isolation()
 
 mod agency_discussion {
     fn replace(v: &Value, revision: u64) -> Value {
-        json!({"revision":revision,"confirm":"REPLACE","snapshot":v})
+        json!({"revision":revision,"sourceReviewed":true,"confirm":"REPLACE","snapshot":v})
     }
     use super::*;
     const EDIT: &str = "agency-studio-os/change";
@@ -1165,7 +1165,7 @@ async fn media_tenant_binding_even_with_identical_image() {
         &b,
         "os",
         "import",
-        json!({"revision":2,"snapshot":legacy,"confirm":"REPLACE"}),
+        json!({"revision":2,"snapshot":legacy,"sourceReviewed":true,"confirm":"REPLACE"}),
         422,
     )
     .await;
@@ -1218,7 +1218,7 @@ async fn media_restore_rollback_and_restart() {
         &r,
         "os",
         "import",
-        json!({"revision":2,"snapshot":v1,"confirm":"REPLACE"}),
+        json!({"revision":2,"snapshot":v1,"sourceReviewed":true,"confirm":"REPLACE"}),
         200,
     )
     .await;

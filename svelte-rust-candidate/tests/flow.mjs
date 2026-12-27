@@ -354,6 +354,15 @@ async function test() {
   await expect(btn('Pulihkan sebelum impor')).toBeVisible();
   assert.ok((await (await get('/os/personal-brand-os')).text()).includes('Isi dari cadangan'));
   await btn('Pulihkan sebelum impor').click();
+  const recovery = page.getByRole('dialog', { name: 'Pulihkan versi sebelumnya?' });
+  await expect(recovery.getByRole('button', { name: 'Batal' })).toBeFocused();
+  const pending = await getSaved();
+  await page.keyboard.press('Escape');
+  await expect(btn('Pulihkan sebelum impor')).toBeFocused();
+  assert.ok((await getSaved()).equals(pending));
+  await page.keyboard.press('Enter');
+  await recovery.getByRole('button', { name: 'Ya, pulihkan' }).click();
+  await expect(page.locator('.backup input[type=file]')).toBeFocused();
   await expect(page.getByText('Versi sebelum impor dipulihkan.')).toBeVisible();
   assert.ok((await getSaved()).equals(saved));
   await signout();

@@ -379,7 +379,7 @@ try {
     other,
     beta,
     '/api/import',
-    { revision: 1, snapshot: legacy, confirm: 'REPLACE' },
+    { revision: 1, snapshot: legacy, confirm: 'REPLACE', sourceReviewed: true },
     422,
     'v1 tanpa berkas tujuan',
   );
@@ -437,6 +437,7 @@ try {
   await restoredGuest.locator('.reading-cover').evaluate((i) => i.decode());
   await shot(restoredGuest, 'restored-post1280');
   await button(receiver, 'Pulihkan sebelum impor').click();
+  await button(receiver, 'Ya, pulihkan').click();
   await expect(button(receiver, 'Pulihkan sebelum impor')).toHaveCount(0);
   const rolled = await arc(receiver, dest);
   assert.ok(initial.equals(rolled));

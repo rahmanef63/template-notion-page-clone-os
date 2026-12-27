@@ -77,7 +77,21 @@ fn parent_tree(entries: &HashMap<&str, &Value>, parent: &str) -> Check {
     Ok(())
 }
 
-fn check_workspace(docs: &[Value], databases: &[Value]) -> Check {
+// A page ID shared by multiple blobs is ambiguous for a page comment. Keep
+// those legacy blobs readable unless a thread actually needs that reference.
+type PageAnchors = HashMap<String, Option<HashSet<String>>>;
+
+fn check_page(id: &str, page: &Value, anchors: &mut PageAnchors) -> Check {
+    let mut blocks = HashSet::new();
+    check_blocks(array(page, "blocks")?, 0, &mut blocks)?;
+    anchors
+        .entry(id.to_owned())
+        .and_modify(|entry| *entry = None)
+        .or_insert(Some(blocks));
+    Ok(())
+}
+
+fn check_workspace(docs: &[Value], databases: &[Value], anchors: &mut PageAnchors) -> Check {
     let pages = index(docs, "id")?;
     let dbs = index(databases, "id")?;
     parent_tree(&pages, "parentId")?;
@@ -85,8 +99,12 @@ fn check_workspace(docs: &[Value], databases: &[Value]) -> Check {
         if !p["title"].is_string() {
             return Err("Judul halaman tidak valid.");
         }
-        check_blocks(array(p, "blocks")?, 0, &mut HashSet::new())?;
+        check_page(text(p, "id", 250)?, p, anchors)?;
         if let Some(db) = p.get("rowOfDatabaseId") {
+            // Legacy pages can omit rowProps. A supplied value must be a map.
+            if p.get("rowProps").is_some_and(|props| !props.is_object()) {
+                return Err("Properti baris tidak valid.");
+            }
             let database = db
                 .as_str()
                 .and_then(|id| dbs.get(id))
@@ -123,11 +141,16 @@ fn check_workspace(docs: &[Value], databases: &[Value]) -> Check {
 pub fn validate(t: &Tables) -> Check {
     let docs = t.get("notion_docs").map(Vec::as_slice).unwrap_or_default();
     index(docs, "slug")?;
+    let mut anchors = PageAnchors::new();
     for doc in docs {
         let data = &doc["data"];
         match doc["kind"].as_str() {
             Some("workspace") => {
-                check_workspace(array(data, "docs")?, array(data, "databases")?)?;
+                check_workspace(
+                    array(data, "docs")?,
+                    array(data, "databases")?,
+                    &mut anchors,
+                )?;
                 if let Some(workspaces) = data.get("workspaces") {
                     let list = index(
                         workspaces.as_array().ok_or("Daftar ruang tidak valid.")?,
@@ -141,10 +164,12 @@ pub fn validate(t: &Tables) -> Check {
                     }
                 }
             }
-            Some("page") => check_blocks(array(data, "blocks")?, 0, &mut HashSet::new())?,
-            Some("database") => {
-                check_workspace(array(data, "rows")?, std::slice::from_ref(&data["db"]))?
-            }
+            Some("page") => check_page(text(doc, "slug", 250)?, data, &mut anchors)?,
+            Some("database") => check_workspace(
+                array(data, "rows")?,
+                std::slice::from_ref(&data["db"]),
+                &mut anchors,
+            )?,
             _ => return Err("Jenis dokumen tidak dikenal."),
         }
     }
@@ -156,6 +181,21 @@ pub fn validate(t: &Tables) -> Check {
         .map(Vec::as_slice)
         .unwrap_or_default();
     for c in threads {
+        // A v1 restore replaces notion_docs while preserving comment_threads.
+        // Validate the merged result, including anchors nested in columns.
+        // Other polymorphic target kinds belong to their original consumers.
+        if c["targetKind"] == "page" && c["deletedAt"].is_null() {
+            let blocks = c["targetId"]
+                .as_str()
+                .and_then(|id| anchors.get(id))
+                .and_then(Option::as_ref)
+                .ok_or("Halaman komentar hilang atau tidak unik.")?;
+            if c.get("targetSubId")
+                .is_some_and(|sub| sub.as_str().is_none_or(|id| !blocks.contains(id)))
+            {
+                return Err("Blok komentar tidak ditemukan pada halaman.");
+            }
+        }
         if let Some(id) = c["_id"].as_str()
             && comments.insert(id, c).is_some()
         {
@@ -326,16 +366,27 @@ fn save_row(data: &mut Value, d: &Value, now: u64) -> Check {
         if row["rowOfDatabaseId"] != db_id || row["trashed"] == true {
             return Err("Baris berada di luar koleksi.");
         }
+        if row["locked"] == true {
+            return Err("Baris terkunci.");
+        }
         row.clone()
     } else {
         json!({"id":id,"parentId":null,"title":title,"icon":"·","blocks":[],"favorite":false,"trashed":false,"createdAt":now,"updatedAt":now,"rowOfDatabaseId":db_id,"rowProps":{}})
     };
     row["title"] = json!(title);
-    if let Some(k) = title_key {
-        row["rowProps"][k] = json!(title);
-    }
-    if let Some((k, v)) = prop {
-        row["rowProps"][k] = json!(v);
+    if title_key.is_some() || prop.is_some() {
+        if row.get("rowProps").is_none() {
+            row["rowProps"] = json!({});
+        }
+        let values = row["rowProps"]
+            .as_object_mut()
+            .ok_or("Properti baris tidak valid.")?;
+        if let Some(k) = title_key {
+            values.insert(k, json!(title));
+        }
+        if let Some((k, v)) = prop {
+            values.insert(k.to_owned(), json!(v));
+        }
     }
     if let Some(i) = i {
         if data["docs"][i] == row {
@@ -359,14 +410,33 @@ fn save_row(data: &mut Value, d: &Value, now: u64) -> Check {
 
 fn comment(t: &mut Tables, d: &Value, now: u64) -> Check {
     let id = text(d, "id", 160)?;
+    // The router checks any requested tenant and binds all archived threads to
+    // the local store. Never take identity or target overrides from the client.
+    if [
+        "tenantId",
+        "actorId",
+        "targetKind",
+        "targetId",
+        "targetSubId",
+    ]
+    .iter()
+    .any(|key| d.get(*key).is_some())
+    {
+        return Err("Identitas dan tujuan komentar tidak dapat diganti.");
+    }
+    let same_scope = |r: &Value| {
+        r["targetKind"] == "page"
+            && d.get("docId").is_none_or(|doc| doc == &r["targetId"])
+            && (r["tenantId"].is_null()
+                || d.get("tenant")
+                    .is_none_or(|tenant| tenant == &r["tenantId"]))
+            && r["deletedAt"].is_null()
+    };
     if d["op"] == "resolve-comment" {
         let resolved = d["resolved"].as_bool().ok_or("Periksa status komentar.")?;
         let row = t
             .get_mut("comment_threads")
-            .and_then(|v| {
-                v.iter_mut()
-                    .find(|r| r["_id"] == id && r["deletedAt"].is_null())
-            })
+            .and_then(|v| v.iter_mut().find(|r| r["_id"] == id && same_scope(r)))
             .ok_or("Komentar tidak ditemukan.")?;
         if row.get("resolvedAt").is_some() == resolved {
             return Ok(());
@@ -402,15 +472,10 @@ fn comment(t: &mut Tables, d: &Value, now: u64) -> Check {
         let parent = text(d, "parentId", 160)?;
         let p = table
             .iter()
-            .find(|r| {
-                r["_id"] == parent
-                    && r["targetId"] == doc
-                    && r["targetKind"] == "page"
-                    && r["tenantId"].is_null()
-                    && r["deletedAt"].is_null()
-            })
+            .find(|r| r["_id"] == parent && same_scope(r))
             .ok_or("Induk balasan tidak tersedia.")?;
         row["parentId"] = json!(parent);
+        row["tenantId"] = p["tenantId"].clone();
         if let Some(sub) = p.get("targetSubId") {
             row["targetSubId"] = sub.clone();
         }
@@ -436,6 +501,44 @@ fn comment(t: &mut Tables, d: &Value, now: u64) -> Check {
     Ok(())
 }
 
+// Use the existing "trashed" marker. Keep all document data and IDs intact.
+// Only leaf pages can move. A parent must be active before a child returns.
+fn set_trash(data: &mut Value, d: &Value, trash: bool, now: u64) -> Check {
+    let id = text(d, "docId", 160)?;
+    let pages = data["docs"]
+        .as_array_mut()
+        .ok_or("Daftar halaman hilang.")?;
+    let i = pages
+        .iter()
+        .position(|p| p["id"] == id)
+        .ok_or("Halaman tidak ditemukan.")?;
+    let page = &pages[i];
+    if page["locked"] == true || !page["rowOfDatabaseId"].is_null() {
+        return Err("Halaman dikunci atau merupakan baris koleksi.");
+    }
+    if (page["trashed"] == true) == trash {
+        return Err("Status halaman sudah berubah.");
+    }
+    if trash
+        && pages
+            .iter()
+            .any(|child| child["parentId"] == id && child["trashed"] != true)
+    {
+        return Err("Pindahkan halaman anak terlebih dahulu.");
+    }
+    if !trash
+        && let Some(parent) = page["parentId"].as_str()
+        && !pages
+            .iter()
+            .any(|p| p["id"] == parent && p["trashed"] != true && p["rowOfDatabaseId"].is_null())
+    {
+        return Err("Pulihkan halaman induk terlebih dahulu.");
+    }
+    pages[i]["trashed"] = json!(trash);
+    pages[i]["updatedAt"] = json!(now);
+    Ok(())
+}
+
 pub fn change(t: &mut Tables, d: &Value, role: &str, now: u64) -> Check {
     if role != "owner" {
         return Err("Ruang pribadi hanya dapat disunting pemilik.");
@@ -443,7 +546,9 @@ pub fn change(t: &mut Tables, d: &Value, role: &str, now: u64) -> Check {
     let mut next = t.clone();
     match d["op"].as_str() {
         Some("add-comment" | "resolve-comment") => comment(&mut next, d, now)?,
-        Some("save-doc" | "save-block" | "move-block" | "save-row") => {
+        Some(
+            "save-doc" | "save-block" | "move-block" | "save-row" | "trash-doc" | "restore-doc",
+        ) => {
             let a = next.entry("notion_docs".into()).or_default();
             let idx = if let Some(i) = a.iter().position(|r| r["slug"] == "workspace") {
                 i
@@ -461,6 +566,8 @@ pub fn change(t: &mut Tables, d: &Value, role: &str, now: u64) -> Check {
             match d["op"].as_str() {
                 Some("save-doc") => save_doc(&mut state, d, now)?,
                 Some("save-row") => save_row(&mut state, d, now)?,
+                Some("trash-doc") => set_trash(&mut state, d, true, now)?,
+                Some("restore-doc") => set_trash(&mut state, d, false, now)?,
                 _ => save_block(&mut state, d, now)?,
             }
             if state != doc["data"] {

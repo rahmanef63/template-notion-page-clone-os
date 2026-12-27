@@ -43,24 +43,32 @@
     admin?.tables?.notion_docs?.find((d) => d.slug === 'workspace' && d.kind === 'workspace')?.data,
   );
   let docs = $derived((blob?.docs ?? []).filter((d) => !d.trashed && !d.rowOfDatabaseId));
+  let trash = $derived((blob?.docs ?? []).filter((d) => d.trashed && !d.rowOfDatabaseId));
+  let hasChildren = $derived(docs.some((d) => d.parentId === selection));
   let selectedDoc = $derived(docs.find((d) => d.id === selection));
   let databases = $derived(blob?.databases ?? []);
   let db = $derived(databases.find((d) => d.id === collection) ?? databases[0]);
   let dbRows = $derived(
-    (db?.rowIds ?? []).map((id) => blob?.docs?.find((r) => r.id === id)).filter(Boolean),
+    (db?.rowIds ?? []).map((id) => blob?.docs?.find((r) => r.id === id && !r.trashed)).filter(Boolean),
   );
+  let selectedRow = $derived(dbRows.find((row) => row.id === rowId));
+  let rowReadOnly = $derived(!!db?.locked || (!!rowId && (!selectedRow || !!selectedRow.locked)));
   let prop = $derived(
     db?.properties.find((p) => ['select', 'status'].includes(p.type) && p.options?.length),
   );
+  // The owner table is scoped by the server, including legacy null-tenant rows.
   let comments = $derived(
     (admin?.tables?.comment_threads ?? []).filter(
       (c) =>
         c.targetKind === 'page' &&
         c.targetId === selection &&
-        c.tenantId === null &&
         c.deletedAt == null,
     ),
   );
+  let replyParent = $derived(comments.find((c) => c._id === reply));
+  function threadScope(comment) {
+    return comment?.tenantId == null ? {} : { tenant: comment.tenantId };
+  }
   function link(path) {
     return base + '/' + path + (view === 'b' ? '?view=b' : '');
   }
@@ -204,6 +212,10 @@
     rowStatus = r?.rowProps?.[prop?.id] ?? '';
     newRowKey = '';
   }
+  async function toggleTrash(docId, restore) {
+    if (await perform({ op: restore ? 'restore-doc' : 'trash-doc', docId }))
+      chooseDoc(restore ? docId : '');
+  }
   async function persistDoc(event) {
     event.preventDefault();
     if (!newDocKey) newDocKey = uid();
@@ -230,6 +242,7 @@
   }
   async function persistRow(event) {
     event.preventDefault();
+    if (rowReadOnly) return;
     if (!newRowKey) newRowKey = uid();
     if (
       await perform({
@@ -244,6 +257,7 @@
   }
   async function persistComment(event) {
     event.preventDefault();
+    if (reply && !replyParent) return;
     if (!commentKey) commentKey = uid();
     if (
       await perform({
@@ -251,7 +265,7 @@
         id: commentKey,
         docId: selection,
         body: commentText,
-        ...(reply ? { parentId: reply } : {}),
+        ...(reply ? { parentId: reply, ...threadScope(replyParent) } : {}),
       })
     ) {
       commentText = '';
@@ -413,10 +427,29 @@
           </label>
           <label class="grow">
             Judul halaman<input required maxlength="240" bind:value={savedTitle} />
-          </label><button disabled={pending}>Simpan halaman</button>
+          </label><button disabled={pending || selectedDoc?.locked}>Simpan halaman</button>
         </form>
+        {#if trash.length}
+          <details>
+            <summary>Sampah ({trash.length})</summary>
+            <ul class="blocks">
+              {#each trash as page (page.id)}
+                {@const blocked = page.parentId && !docs.some((p) => p.id === page.parentId)}
+                <li>
+                  <strong>{page.title}</strong>
+                  <button type="button" class="quiet" disabled={pending || page.locked || blocked}
+                    onclick={() => toggleTrash(page.id, true)}>Pulihkan halaman</button>
+                  {#if blocked}<p>Pulihkan halaman induk terlebih dahulu.</p>{/if}
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
         {#if selectedDoc}
           <h3>{selectedDoc.title}</h3>
+          <button type="button" class="quiet" disabled={pending || selectedDoc.locked || hasChildren}
+            onclick={() => toggleTrash(selectedDoc.id, false)}>Pindahkan ke sampah</button>
+          {#if hasChildren}<p>Pindahkan halaman anak terlebih dahulu.</p>{/if}
           <ol class="blocks">
             {#each selectedDoc.blocks as b, i (b.id)}
               <li>
@@ -511,6 +544,8 @@
                         perform({
                           op: 'resolve-comment',
                           id: c._id,
+                          docId: selection,
+                          ...threadScope(c),
                           resolved: c.resolvedAt == null,
                         })}
                     >
@@ -528,7 +563,7 @@
                 bind:value={commentText}
               />
             </label>
-            <button disabled={pending}>Simpan komentar</button>{#if reply}<button
+            <button disabled={pending || (!!reply && !replyParent)}>Simpan komentar</button>{#if reply}<button
                 type="button"
                 class="quiet"
                 onclick={() => {
@@ -566,10 +601,10 @@
               </select>
             </label>
             <label class="grow">
-              Judul baris<input required maxlength="240" bind:value={rowTitle} />
+              Judul baris<input disabled={rowReadOnly} required maxlength="240" bind:value={rowTitle} />
             </label>
             {#if prop}<label>
-                {prop.name}<select bind:value={rowStatus}>
+                {prop.name}<select disabled={rowReadOnly} bind:value={rowStatus}>
                   <option value="">
                     Pertahankan status
                   </option>{#each prop.options as option (option.id)}<option value={option.id}>
@@ -577,8 +612,13 @@
                     </option>{/each}
                 </select>
               </label>{/if}
-            <button disabled={pending}>Simpan baris</button>
+            <button disabled={pending || rowReadOnly}>Simpan baris</button>
           </form>
+          {#if rowReadOnly}
+            <p class="note" role="status">
+              {db.locked ? 'Koleksi terkunci.' : selectedRow ? 'Baris terkunci.' : 'Baris tidak tersedia.'}
+            </p>
+          {/if}
         {:else}<p>Ruang ini belum memiliki koleksi.</p>{/if}
       </details>
     </section>

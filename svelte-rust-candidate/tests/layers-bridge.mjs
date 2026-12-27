@@ -36,7 +36,7 @@ export async function bridge(page, other, section, presets, out) {
       initial = await call('archive');
     v1.tables.pages = [page, other];
     v1.tables.landingSections = [section];
-    const input = { revision: 1, confirm: 'REPLACE', snapshot: v1 };
+    const input = { revision: 1, confirm: 'REPLACE', sourceReviewed: true, snapshot: v1 };
     assert.equal((await call('check', input)).tables, 12);
     await call('import', input);
     const imported = await call('archive');

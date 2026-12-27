@@ -19,11 +19,13 @@
     <p class="warning">Cadangan v1 tidak memuat nama tenant. Periksa asal berkas sebelum mengganti data.</p>
   {:else if summary.unmarkedV2}
     <p class="warning">Arsip v2 lama ini tidak mencantumkan tenant. Cocokkan dengan salinan sumber.</p>
+  {:else}
+    <p class="confirmed">Penanda tenant cocok.</p>
+  {/if}
+  {#if info.legacy || summary.unmarkedV2}
     <label class="origin"><input type="checkbox" bind:checked={reviewed} />
       <span>Saya sudah memeriksa asal arsip untuk tenant {summary.tenant}.</span>
     </label>
-  {:else}
-    <p class="confirmed">Penanda tenant cocok.</p>
   {/if}
   <details>
     <summary>Bandingkan isi per tabel</summary>

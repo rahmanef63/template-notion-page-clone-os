@@ -136,11 +136,22 @@ async fn accepts_legacy_v1_and_preserves_unmatched_local_content_with_manual_cou
     assert_eq!(report["legacy"], true);
     assert_eq!(report["mapped"], 1);
     assert_eq!(report["manualImages"], 1);
+    let saved = get(&r, "os", "archive").await;
     post(
         &r,
         "os",
         "import",
-        json!({"revision":1,"confirm":"REPLACE","snapshot":wrap(source)}),
+        json!({"revision":1,"confirm":"REPLACE","snapshot":wrap(source.clone())}),
+        422,
+    )
+    .await;
+    assert_eq!(saved, get(&r, "os", "archive").await);
+    assert_eq!(get(&r, "os", "admin").await["revision"], 1);
+    post(
+        &r,
+        "os",
+        "import",
+        json!({"revision":1,"sourceReviewed":true,"confirm":"REPLACE","snapshot":wrap(source)}),
         200,
     )
     .await;

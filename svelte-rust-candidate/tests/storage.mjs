@@ -341,6 +341,8 @@ try {
       await size(p, 'Konfirmasi', 320, true);
       await size(p, 'Konfirmasi', 1280);
     }
+    const review = backup.getByRole('checkbox', { name: /memeriksa asal/ });
+    if (await review.count()) await review.check();
     await p.getByLabel(/Ketik REPLACE/).fill('REPLACE');
     await button(p, 'Ganti isi lokal').click();
     await expect(button(p, 'Pulihkan sebelum impor')).toBeVisible();
@@ -456,6 +458,7 @@ try {
   async function undo(p, app, prior) {
     const btn = button(p, 'Pulihkan sebelum impor');
     await btn.click();
+    await button(p, 'Ya, pulihkan').click();
     await expect(btn).toHaveCount(0);
     const rolled = await archive(p, app);
     assert.ok(rolled.equals(prior));

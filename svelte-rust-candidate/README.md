@@ -4,6 +4,15 @@
 
 Kandidat pemeriksaan privat ini menyatukan delapan alur produk dalam satu katalog SvelteKit. Bun mengelola dependensi, build, dan pengujian kontrak. Node menjalankan adapter SvelteKit di loopback. Rust dan Axum memegang validasi, proyeksi publik, izin operasi, revisi, dan penyimpanan terpisah per template. Nama lama paket dan biner dipertahankan agar peluncur pilot bisa digunakan kembali.
 
+## Staging lokal
+
+Jalankan perintah hanya dari direktori `svelte-rust-candidate`. Direktori induk memuat aplikasi lama dan jalur deployment yang masih aktif. Acuan setiap repo ada di `TEMPLATE.json` dan `deploy/templates/<slug>/manifest.json`. Paket ini memakai sumber yang sudah dipetakan. Tidak ada pembuatan ulang scaffold atau adopsi starter baru.
+
+- `scripts/local.mjs` dipakai oleh tes data sintetis. Peluncur `scripts/start-container.mjs` hanya menerima slug repo sendiri dari `TEMPLATE.json` dan menolak konteks Vercel serta kunci deploy Convex.
+- Menu pemulihan mewajibkan tinjauan asal untuk v1 dan v2 tanpa penanda. Versi v1 tetap mempertahankan tabel di luar daftar asal, termasuk pesanan Personal Brand. Nominal untuk pesanan yang tersambung ke pembayaran harus berada di rentang bilangan bulat aman JavaScript.
+- Halaman Notion pribadi dapat dipindah ke sampah lalu dipulihkan oleh pemilik. Baris terkunci dan halaman yang masih punya anak aktif dilindungi. Pemeriksaan isi komentar berlaku juga untuk blok bersarang.
+- Jalankan `bun test tests/release-readiness.test.js` setelah build. Jalankan `node tests/recovery-ui.mjs` untuk mencoba konfirmasi dan pembatalan pemulihan. Gunakan `node tests/legacy-sources.mjs <direktori-repo>` hanya pada salinan lokal yang cocok dengan commit di `src/lib/scopes.json`. Nama subdirektori mengikuti slug.
+
 ## Reproduksi
 
 Jalankan di direktori hasil ekstraksi. Lingkungan uji memakai Bun 1.5.0, Node 24.22.3, Rust 1.100.1, libwebp.so.7 dari Debian 13 dan Chromium 156.0.8078.79. Tetapkan CHROMIUM_PATH ke biner Chromium yang tersedia atau gunakan Chromium yang cocok dengan Playwright terpasang. Instalasi pertama memerlukan dependensi Bun dan Cargo dari cache atau registri masing-masing.

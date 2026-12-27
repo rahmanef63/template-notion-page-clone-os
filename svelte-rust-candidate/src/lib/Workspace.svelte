@@ -1,4 +1,5 @@
 <script>
+  import RestoreDialog from './RestoreDialog.svelte';
   import RecoveryReview from './RecoveryReview.svelte';
   let originReviewed = $state(false);
   import { onMount, tick } from 'svelte';
@@ -35,7 +36,10 @@
     snapshot = $state.raw(null),
     confirm = $state(''),
     panel = $state(),
-    summary = $state();
+    summary = $state(),
+    backupPicker = $state(),
+    rollbackTrigger = $state(),
+    rollbackDialog = $state();
   let kit = $state.raw(null);
   let pending = null;
   let active = true;
@@ -134,6 +138,7 @@
   async function commit(action, fields) {
     return attempt(async () => {
       const body = { ...fields, revision: admin?.revision };
+      if (action === 'import' || action === 'rollback') body.tenant = admin?.tenant;
       const fingerprint = JSON.stringify([action, body]);
       if (!pending || pending.fingerprint !== fingerprint)
         pending = { fingerprint, requestId: crypto.randomUUID() };
@@ -185,8 +190,15 @@
       snapshot = value;
     });
   }
+  async function restorePrevious() {
+    await commit('rollback', { confirm: 'ROLLBACK' });
+    await tick();
+    // A successful rollback removes the trigger. Keep the next keyboard action in this section.
+    if (panel?.open && document.activeElement === document.body)
+      (rollbackTrigger ?? backupPicker ?? summary)?.focus();
+  }
   function closeOnEscape(e) {
-    if (e.key === 'Escape' && panel?.open) {
+    if (e.key === 'Escape' && panel?.open && !rollbackDialog?.isOpen()) {
       panel.open = false;
       summary?.focus();
     }
@@ -279,6 +291,7 @@
             <label>
               Periksa cadangan<input
                 type="file"
+                bind:this={backupPicker}
                 accept=".json,application/json"
                 disabled={busy}
                 onchange={inspect}
@@ -295,7 +308,7 @@
                 Ketik REPLACE untuk mengganti<input autocomplete="off" bind:value={confirm} />
               </label>
               <button
-                disabled={busy || confirm !== 'REPLACE' || (info.review.unmarkedV2 && !originReviewed)}
+                disabled={busy || confirm !== 'REPLACE' || ((info.legacy || info.review.unmarkedV2) && !originReviewed)}
                 onclick={() => commit('import', { snapshot, confirm, sourceReviewed: originReviewed })}
               >
                 Ganti isi lokal
@@ -303,9 +316,22 @@
             {/if}
             {#if admin.rollback}
               <p>Perubahan berikutnya akan menutup kesempatan pemulihan.</p>
-              <button disabled={busy} onclick={() => commit('rollback', { confirm: 'ROLLBACK' })}>
+              <button
+                type="button"
+                bind:this={rollbackTrigger}
+                disabled={busy}
+                aria-haspopup="dialog"
+                onclick={() => rollbackDialog.show(rollbackTrigger)}
+              >
                 Pulihkan sebelum impor
               </button>
+              <RestoreDialog
+                bind:this={rollbackDialog}
+                title={data.entry.title}
+                revision={admin.revision}
+                {busy}
+                onrestore={restorePrevious}
+              />
             {/if}
           {:else}
             <p>

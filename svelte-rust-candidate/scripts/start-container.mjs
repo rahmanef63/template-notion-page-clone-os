@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
@@ -7,7 +7,17 @@ const root = resolve(new URL('../', import.meta.url).pathname);
 const owner = process.env.PILOT_OWNER ?? '';
 const editor = process.env.PILOT_EDITOR ?? '';
 const port = process.env.PILOT_PORT || '4091';
-const template = (process.env.PILOT_TEMPLATE || '').trim();
+const template = process.env.PILOT_TEMPLATE ?? '';
+const meta = JSON.parse(readFileSync(resolve(root, 'TEMPLATE.json'), 'utf8'));
+// The unscoped router is only for scripts/local.mjs and its disposable fixtures.
+if (!template || template !== meta.slug || meta.repo !== 'rahmanef63/template-' + template) {
+  console.error('Refusing to start: PILOT_TEMPLATE must match this repository.');
+  process.exit(2);
+}
+if (process.env.CONVEX_DEPLOY_KEY || process.env.VERCEL === '1') {
+  console.error('Refusing to start: this local candidate cannot run in a deployment context.');
+  process.exit(2);
+}
 
 if (!/^[a-f0-9]{64}$/.test(owner) || !/^[a-f0-9]{64}$/.test(editor) || owner === editor) {
   console.error('Refusing to start: PILOT_OWNER and PILOT_EDITOR must be distinct 64-char lowercase hex tokens.');
@@ -26,7 +36,7 @@ if (!rustBin) {
   process.exit(2);
 }
 
-const healthPath = template ? `/v1/${template}/health` : '/v1/health';
+const healthPath = `/v1/${template}/health`;
 const healthUrl = `http://127.0.0.1:${port}${healthPath}`;
 
 const rust = spawn(rustBin, [], {
@@ -58,7 +68,8 @@ for (let i = 0; i < 80; i++) {
   if (rust.exitCode !== null) break;
   try {
     const r = await fetch(healthUrl, { signal: AbortSignal.timeout(500), redirect: 'error' });
-    if (r.ok && (await r.json()).runtime === 'rust') {
+    const status = r.ok ? await r.json() : null;
+    if (status?.ok && status.runtime === 'rust' && status.service === template) {
       ready = true;
       break;
     }
@@ -68,9 +79,10 @@ for (let i = 0; i < 80; i++) {
 if (!ready) {
   console.error(`brand-pilot failed health check at ${healthUrl}.`);
   shutdown(1);
+  process.exitCode = 1;
 }
 
-web = spawn(process.execPath, [resolve(root, 'build/index.js')], {
+if (ready && !shuttingDown) web = spawn(process.execPath, [resolve(root, 'build/index.js')], {
   cwd: root,
   env: {
     ...process.env,
@@ -79,6 +91,6 @@ web = spawn(process.execPath, [resolve(root, 'build/index.js')], {
   },
   stdio: 'inherit',
 });
-web.on('exit', (code) => {
+web?.on('exit', (code) => {
   if (!shuttingDown) shutdown(code || 1);
 });

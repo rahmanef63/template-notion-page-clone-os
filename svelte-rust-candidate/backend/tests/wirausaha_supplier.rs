@@ -181,7 +181,7 @@ async fn snapshots_restore_supplier_and_preserve_every_domain_table() {
     let mut target = persistent();
     let baseline = read(&target, "os", "archive").await;
     let replace = |rev, snapshot: &Value| {
-        Some(json!({"revision":rev,"snapshot":snapshot,"confirm":"REPLACE"}))
+        Some(json!({"revision":rev,"snapshot":snapshot,"sourceReviewed":true,"confirm":"REPLACE"}))
     };
     let preview = request(&target, "os", "check", replace(1, &full), 200).await;
     assert_eq!(preview["counts"][SUPPLIERS], 2);

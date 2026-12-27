@@ -3,7 +3,7 @@
   "title": "Notion Page Clone OS",
   "sourceRepo": "https://github.com/rahmanef63/template-notion-page-clone-os",
   "sourceCommit": "30dcf8eac2731aa91d2d0a5b5c919e5b7f374d1d",
-  "proposedTargetBranch": "feat/svelte-rust-candidate-20261227",
+  "proposedTargetBranch": "staging",
   "starterLineage": {
     "repo": "https://github.com/rahmanef63/template-svelte-rust-starter",
     "commit": "8ca1be2550b7b9fbfb7f972d8bcaa5c8794cd70d"

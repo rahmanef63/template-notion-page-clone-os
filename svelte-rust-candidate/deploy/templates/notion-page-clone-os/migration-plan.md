@@ -9,14 +9,14 @@
 - **Uncovered Domain/Feature Tables (1):** `comment_threads`
 
 ## 2. Template-Specific Integrity Rules
-Historical backup v1 (2 tables: siteSettings, notion_docs) omits comment_threads. Public demo playground is strictly isolated from private owner workspaces. Owner decision required on target repo mapping: rahmanef63/template-notion-page-clone-os (30dcf8ea, 3-table template) vs rahmanef63/open-silong (3a1b0303, 32-table app).
+Historical backup v1 (2 tables: siteSettings, notion_docs) omits comment_threads. Public demo playground is strictly isolated from private owner workspaces. Scope is limited to the three-table Notion template. Preserve the separate application and its data.
 
 ## 3. Reversible Cutover Steps (Isolated Staging Only)
 1. **Export Pre-Migration Snapshot:** Export both legacy v1 (`backup.ts` / `/v1/notion-page-clone-os/backup`) and full v2 (`/v1/notion-page-clone-os/archive`) from the target staging tenant; record exact byte size and SHA256.
 2. **Offline ID Reconciliation (when importing legacy v1 exports):** Run the offline reconciliation check (`tests/contracts.test.js` / `src/lib/inspect.js`) with explicit insert-ID mapping receipts. Stop immediately if any foreign key or alias is ambiguous or unmapped.
 3. **Dry-Run Validation (`POST /v1/notion-page-clone-os/check`):**
    - Verify `ok: true`, exact `templateId: "notion-page-clone-os"`, matching `compositionTenant`, zero foreign per-row `tenantId`s, and exact `review.preserved == 1` (for v1) or `0` unexpected drops (for v2).
-   - For unmarked v2 archives without `compositionTenant`, require manual review (`sourceReviewed: true`).
+   - Review the source for every v1 backup (including a media package) and every unmarked v2 archive. Submit `sourceReviewed: true` only after verification. A matching named tenant is still mandatory whenever present.
 4. **Atomic Replace (`POST /v1/notion-page-clone-os/import`):**
    - Pass exact current `revision`, matching `"tenant"`, unique `requestId` (idempotent retry protection), and `"confirm": "REPLACE"`.
    - Rust backend commits atomically and stores the exact pre-import state as `checkpoint` before advancing `revision`.

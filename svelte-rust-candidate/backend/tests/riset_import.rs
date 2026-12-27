@@ -217,10 +217,12 @@ async fn notes_and_citations_survive_restart_legacy_import_and_full_recovery() {
         post(&reopened, "os", "check", check, 200).await["legacy"],
         false
     );
-    let legacy_replace = json!({"revision":4,"snapshot":legacy,"confirm":"REPLACE"});
+    let legacy_replace =
+        json!({"revision":4,"snapshot":legacy,"sourceReviewed":true,"confirm":"REPLACE"});
     post(&reopened, "os", "import", legacy_replace, 200).await;
     assert_eq!(get(&reopened, "os", "archive").await, baseline);
-    let legacy_restore = json!({"revision":5,"snapshot":saved_legacy,"confirm":"REPLACE"});
+    let legacy_restore =
+        json!({"revision":5,"snapshot":saved_legacy,"sourceReviewed":true,"confirm":"REPLACE"});
     post(&reopened, "os", "import", legacy_restore, 200).await;
     assert_eq!(get(&reopened, "os", "archive").await, saved);
     let replace = json!({"revision":6,"snapshot":baseline,"confirm":"REPLACE"});

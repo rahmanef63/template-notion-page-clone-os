@@ -290,7 +290,7 @@ async fn v1_import_keeps_composition_and_restart_rollback_restores_exact_archive
         &r,
         "os",
         "import",
-        Some(json!({"revision":3,"confirm":"REPLACE","snapshot":v1})),
+        Some(json!({"revision":3,"sourceReviewed":true,"confirm":"REPLACE","snapshot":v1})),
         200,
     )
     .await;

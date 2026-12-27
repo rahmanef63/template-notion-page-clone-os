@@ -104,3 +104,48 @@ async fn review_counts_equal_length_edits_without_exporting_rows() {
         assert_eq!(saved["tables"], incoming["tables"]);
     }
 }
+
+#[tokio::test]
+async fn unmarked_v1_needs_review_and_preserves_destination_only_tables() {
+    let source = app("ambar");
+    let dest = app("biru");
+    for (slug, scope) in SCOPES.iter() {
+        let orig = call(&dest, slug, "archive", None, 200).await;
+        let mut old = call(&source, slug, "backup", None, 200).await;
+        old["tables"]["siteSettings"][0]["siteName"] = json!("Sumber sintetis");
+        let mut body = json!({"revision":1,"tenant":"biru","snapshot":old,"confirm":"REPLACE","requestId":"legacy-approval-01"});
+        let check = call(&dest, slug, "check", Some(body.clone()), 200).await;
+        assert_eq!(check["legacy"], true);
+        assert_eq!(check["review"]["tenant"], "biru");
+        assert_eq!(check["review"]["preserved"], scope.uncovered.len());
+        call(&dest, slug, "import", Some(body.clone()), 422).await;
+        for invalid in [json!(false), json!("true"), Value::Null] {
+            body["sourceReviewed"] = invalid;
+            call(&dest, slug, "import", Some(body.clone()), 422).await;
+        }
+        body["sourceReviewed"] = json!(true);
+        body["tenant"] = json!("ambar");
+        call(&dest, slug, "import", Some(body.clone()), 403).await;
+        assert_eq!(orig, call(&dest, slug, "archive", None, 200).await);
+        let view = call(&dest, slug, "admin", None, 200).await;
+        assert_eq!(view["tenant"], "biru");
+        assert_eq!(view["revision"], 1);
+        assert_eq!(view["rollback"], false);
+        body["tenant"] = json!("biru");
+        for _ in 0..2 {
+            call(&dest, slug, "import", Some(body.clone()), 200).await;
+        }
+        let restored = call(&dest, slug, "archive", None, 200).await;
+        assert_eq!(
+            restored["tables"]["siteSettings"][0]["siteName"],
+            "Sumber sintetis"
+        );
+        for table in &scope.uncovered {
+            assert_eq!(orig["tables"][table], restored["tables"][table]);
+        }
+        let rollback =
+            json!({"revision":2,"tenant":"biru","confirm":"ROLLBACK","requestId":"legacy-undo-01"});
+        call(&dest, slug, "rollback", Some(rollback), 200).await;
+        assert_eq!(orig, call(&dest, slug, "archive", None, 200).await);
+    }
+}
