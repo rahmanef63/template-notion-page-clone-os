@@ -1,0 +1,36 @@
+{
+  "slug": "notion-page-clone-os",
+  "title": "Notion Page Clone OS",
+  "sourceRepo": "https://github.com/rahmanef63/template-notion-page-clone-os",
+  "sourceCommit": "30dcf8eac2731aa91d2d0a5b5c919e5b7f374d1d",
+  "proposedTargetBranch": "staging",
+  "starterLineage": {
+    "repo": "https://github.com/rahmanef63/template-svelte-rust-starter",
+    "commit": "8ca1be2550b7b9fbfb7f972d8bcaa5c8794cd70d"
+  },
+  "portalListed": false,
+  "legacyLiveDemoSeparate": "https://silong-os.vercel.app",
+  "runtimeRequirements": {
+    "rustBackend": "brand-pilot",
+    "systemLibs": [
+      "libwebp7"
+    ],
+    "node": ">=26.0.0",
+    "bun": "1.5.0",
+    "singleTemplateEnv": "PILOT_TEMPLATE=notion-page-clone-os"
+  },
+  "schemaTables": {
+    "v1Count": 2,
+    "uncoveredCount": 1,
+    "v2TotalCount": 3,
+    "v1Tables": [
+      "siteSettings",
+      "notion_docs"
+    ],
+    "uncoveredTables": [
+      "comment_threads"
+    ]
+  },
+  "paymentFeature": false,
+  "releaseState": "local-staging-prep-only"
+}
